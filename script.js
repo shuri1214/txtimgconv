@@ -26,23 +26,25 @@ function generateFilename() {
   return `snacchan_commentary_${y}${m}${d}${h}${n}${s}.json`;
 }
 
-// サムネを追加表示
+// サムネ追加
 function addThumbnail(dataUri) {
   const img = document.createElement('img');
   img.src = dataUri;
   thumbnails.appendChild(img);
 }
 
-// サムネと画像配列をリセット
+// 画像・サムネをリセット
 function resetImages() {
   images.length = 0;
   thumbnails.innerHTML = '';
 }
 
-// ===== イベント =====
+// ===== 画像入力 =====
 
-// 画像ペースト処理
+// 画像ペースト（PC / 一部iPad）
 document.getElementById('paste').addEventListener('paste', e => {
+  if (!e.clipboardData) return;
+
   for (const item of e.clipboardData.items) {
     if (item.type.startsWith('image/')) {
       const file = item.getAsFile();
@@ -58,16 +60,40 @@ document.getElementById('paste').addEventListener('paste', e => {
   }
 });
 
-// JSON生成・DL・コピー
+// file input（iPad / 保険）
+const imageInput = document.getElementById('imageInput');
+if (imageInput) {
+  imageInput.addEventListener('change', e => {
+    const files = e.target.files;
+
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) continue;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        images.push(reader.result);
+        addThumbnail(reader.result);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // 同じ画像を再選択できるように
+    e.target.value = '';
+  });
+}
+
+// ===== JSON生成・出力 =====
+
 document.getElementById('generate').addEventListener('click', async () => {
   let content = document.getElementById('content').value;
 
-  // 固定文字列を除去
+  // 固定文字列除去
   content = content.replaceAll(REMOVE_STRING, '').trim();
 
   const filename = generateFilename();
 
   const json = {
+    version: "1.0",
     filename,
     content,
     img: images
@@ -75,32 +101,58 @@ document.getElementById('generate').addEventListener('click', async () => {
 
   const jsonString = JSON.stringify(json, null, 2);
 
-  // 表示
+  // 画面表示
   document.getElementById('output').value = jsonString;
 
-  // クリップボードへコピー
+  // クリップボードへコピー（失敗してもOK）
   try {
     await navigator.clipboard.writeText(jsonString);
   } catch (e) {
     console.warn('Clipboard copy failed:', e);
   }
 
-  // 自動ダウンロード
-  const blob = new Blob([jsonString], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
+  // ===== Share対応（iPad / iOS / 対応ブラウザ）=====
+  let shared = false;
 
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
+  if (navigator.share && navigator.canShare) {
+    try {
+      const file = new File(
+        [jsonString],
+        filename,
+        { type: 'application/json' }
+      );
 
-  URL.revokeObjectURL(url);
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'JSON Export'
+        });
+        shared = true;
+      }
+    } catch (e) {
+      console.warn('Share failed:', e);
+    }
+  }
 
-  // 画像リセット（出力後）
+  // ===== フォールバック：自動ダウンロード =====
+  if (!shared) {
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+
+    URL.revokeObjectURL(url);
+  }
+
+  // 出力後に画像リセット
   resetImages();
 });
 
-// JSON欄へジャンプ
+// ===== JSONへジャンプ =====
+
 document.getElementById('jumpToJson').addEventListener('click', () => {
   document.getElementById('jsonTitle').scrollIntoView({
     behavior: 'smooth'
