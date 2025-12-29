@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>Text & Image to JSON</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      padding: 16px;
+      line-height: 1.5;
+    }
+
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    #content {
+      height: 140px;
+    }
+
+    #controls {
+      margin: 12px 0;
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+
+    #paste {
+      border: 2px dashed #888;
+      padding: 20px;
+      margin-top: 8px;
+      min-height: 120px;
+    }
+
+    #thumbnails {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    #thumbnails img {
+      max-width: 160px;
+      max-height: 160px;
+      border: 1px solid #ccc;
+    }
+
+    #output {
+      height: 260px;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<h2>操作</h2>
+<div id="controls">
+  <button id="generate">出力（JSON生成 & DL）</button>
+  <button id="jumpToJson">JSONへジャンプ</button>
+</div>
+
+<h2>本文</h2>
+<textarea id="content"></textarea>
+
+<h2>画像（貼り付け）</h2>
+<div id="paste" contenteditable="true">
+  ここに画像を貼り付け（Ctrl+V）
+</div>
+
+<div id="thumbnails"></div>
+
+<h2 id="jsonTitle">JSON</h2>
+<textarea id="output" readonly></textarea>
+
+<script src="script.js"></script>
+</body>
+</html>
