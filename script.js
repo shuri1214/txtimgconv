@@ -1,58 +1,53 @@
-// ===== 設定 =====
-
-// 画像（Data URI）配列
 const images = [];
 
-// サムネ表示領域
-const thumbnails = document.getElementById('thumbnails');
+const pasteArea = document.getElementById('paste');
+const generateBtn = document.getElementById('generate');
+const outputArea = document.getElementById('output');
+const jumpBtn = document.getElementById('jumpToJson');
 
-// 除去したい固定文字列
-const REMOVE_STRING = '<@&1051821718383112222>';
-
-// ===== ユーティリティ =====
-
-// ファイル名生成
-function generateFilename() {
-  const now = new Date();
-  const pad = n => n.toString().padStart(2, '0');
-
-  const y = now.getFullYear();
-  const m = pad(now.getMonth() + 1);
-  const d = pad(now.getDate());
-  const h = pad(now.getHours());
-  const n = pad(now.getMinutes());
-  const s = pad(now.getSeconds());
-
-  return `snacchan_commentary_${y}${m}${d}${h}${n}${s}.json`;
+/**
+ * yyyyMMddHHmmss を生成
+ */
+function generateTimestamp() {
+  const d = new Date();
+  const pad = (n) => n.toString().padStart(2, '0');
+  return (
+    d.getFullYear() +
+    pad(d.getMonth() + 1) +
+    pad(d.getDate()) +
+    pad(d.getHours()) +
+    pad(d.getMinutes()) +
+    pad(d.getSeconds())
+  );
 }
 
-// サムネ追加
-function addThumbnail(dataUri) {
-  const img = document.createElement('img');
-  img.src = dataUri;
-  thumbnails.appendChild(img);
+/**
+ * ISO文字列（JSON用）
+ */
+function generateISOTime() {
+  return new Date().toISOString();
 }
 
-// 画像・サムネをリセット
-function resetImages() {
-  images.length = 0;
-  thumbnails.innerHTML = '';
-}
+/**
+ * ペースト処理（画像）
+ */
+pasteArea.addEventListener('paste', (e) => {
+  const items = e.clipboardData.items;
 
-// ===== 画像入力 =====
-
-// 画像ペースト（PC / 一部iPad）
-document.getElementById('paste').addEventListener('paste', e => {
-  if (!e.clipboardData) return;
-
-  for (const item of e.clipboardData.items) {
+  for (const item of items) {
     if (item.type.startsWith('image/')) {
       const file = item.getAsFile();
       const reader = new FileReader();
 
       reader.onload = () => {
         images.push(reader.result);
-        addThumbnail(reader.result);
+
+        // サムネ表示
+        const img = document.createElement('img');
+        img.src = reader.result;
+        img.style.maxWidth = '120px';
+        img.style.margin = '4px';
+        pasteArea.appendChild(img);
       };
 
       reader.readAsDataURL(file);
@@ -60,101 +55,67 @@ document.getElementById('paste').addEventListener('paste', e => {
   }
 });
 
-// file input（iPad / 保険）
-const imageInput = document.getElementById('imageInput');
-if (imageInput) {
-  imageInput.addEventListener('change', e => {
-    const files = e.target.files;
-
-    for (const file of files) {
-      if (!file.type.startsWith('image/')) continue;
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        images.push(reader.result);
-        addThumbnail(reader.result);
-      };
-      reader.readAsDataURL(file);
-    }
-
-    // 同じ画像を再選択できるように
-    e.target.value = '';
-  });
-}
-
-// ===== JSON生成・出力 =====
-
-document.getElementById('generate').addEventListener('click', async () => {
+/**
+ * JSON生成
+ */
+generateBtn.addEventListener('click', async () => {
   let content = document.getElementById('content').value;
 
-  // 固定文字列除去
-  content = content.replaceAll(REMOVE_STRING, '').trim();
+  // <@&数字> をすべて削除
+  content = content.replace(/<@&\d+>/g, '').trim();
 
-  const filename = generateFilename();
+  const timestamp = generateTimestamp();
+  const postedAt = generateISOTime();
 
   const json = {
-    version: "1.0",
-    filename,
+    source: 'manual_web',
+    posted_at: postedAt,
     content,
     img: images
   };
 
-  const jsonString = JSON.stringify(json, null, 2);
+  const jsonText = JSON.stringify(json, null, 2);
+  outputArea.value = jsonText;
 
-  // 画面表示
-  document.getElementById('output').value = jsonString;
+  // ファイル名
+  const filename = `txtimg_${timestamp}.json`;
 
-  // クリップボードへコピー（失敗してもOK）
+  // ダウンロード
+  const blob = new Blob([jsonText], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+
+  URL.revokeObjectURL(url);
+
+  // Clipboard にコピー
   try {
-    await navigator.clipboard.writeText(jsonString);
+    await navigator.clipboard.writeText(jsonText);
   } catch (e) {
-    console.warn('Clipboard copy failed:', e);
+    console.warn('Clipboard copy failed');
   }
 
-  // ===== Share対応（iPad / iOS / 対応ブラウザ）=====
-  let shared = false;
-
-  if (navigator.share && navigator.canShare) {
+  // Share API（iPad / iPhone / 対応ブラウザ）
+  if (navigator.share) {
     try {
-      const file = new File(
-        [jsonString],
-        filename,
-        { type: 'application/json' }
-      );
-
-      if (navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: 'JSON Export'
-        });
-        shared = true;
-      }
-    } catch (e) {
-      console.warn('Share failed:', e);
-    }
+      await navigator.share({
+        title: filename,
+        text: jsonText
+      });
+    } catch (_) {}
   }
 
-  // ===== フォールバック：自動ダウンロード =====
-  if (!shared) {
-    const blob = new Blob([jsonString], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-
-    URL.revokeObjectURL(url);
-  }
-
-  // 出力後に画像リセット
-  resetImages();
+  // リセット
+  images.length = 0;
+  pasteArea.innerHTML = 'ここに画像を貼り付け（Ctrl+V）';
 });
 
-// ===== JSONへジャンプ =====
-
-document.getElementById('jumpToJson').addEventListener('click', () => {
-  document.getElementById('jsonTitle').scrollIntoView({
-    behavior: 'smooth'
-  });
+/**
+ * JSONへジャンプ
+ */
+jumpBtn.addEventListener('click', () => {
+  document.getElementById('jsonTitle').scrollIntoView({ behavior: 'smooth' });
 });
